@@ -1,0 +1,314 @@
+--//events
+local pickupItem = game.ReplicatedStorage:WaitForChild("pickupItem")
+local placedItemR = game.ReplicatedStorage:WaitForChild("placedItemR")
+local placedItemB = game.ReplicatedStorage:WaitForChild("placedItemB")
+local droppedItem = game.ReplicatedStorage:WaitForChild("dropItems")
+local create = game.ReplicatedStorage:WaitForChild("createAreas")
+local buyItem = game.ReplicatedStorage:WaitForChild("buyItem")
+local itemPut = game.ReplicatedStorage:WaitForChild("itemPut")
+
+local stockReturns = game.ReplicatedStorage:FindFirstChild("stockReturns")
+
+local stockCheck = game.ReplicatedStorage:FindFirstChild("stockCheck")
+local chooseItem = game.ReplicatedStorage:FindFirstChild("chooseItem")
+local findAmt = game.ReplicatedStorage:FindFirstChild("findAmt")
+
+local money = require(game.ServerScriptService.money)
+--//services
+local players = game:GetService("Players")
+
+--//shortcuts
+local shelfstuff = workspace.map.shelvesnstuff
+--//variables
+
+local invIndex = {
+	shelf_1 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	shelf_2 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	shelf_3 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	shelf_4 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	shelf_5 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	fridge_1 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	fridge_2 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	fridge_3 = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+	},
+	freezer_1 = {
+		["1"] = {},
+		["2"] = {},
+	},
+	freezer_2 = {
+		["1"] = {},
+		["2"] = {},
+	},
+	checkout = {
+		["1"] = {},
+		["2"] = {},
+		["3"] = {},
+		["4"] = {},
+		["5"] = {},
+		["6"] = {},
+	}
+}
+
+local stockIndex = {
+	--shelf
+	bread = 35,
+	chops = 55,
+	noodles = 0,
+	--fridge
+	jam = 48,
+	water = 18,
+	energy = 0,
+	mystery = 0,
+	--freezer
+	icecream = 10,
+	fries = 6,
+	fish = 0,
+	--gum
+	yumgum = 200,
+	gumyum = 3,
+	bubble = 4,
+	petah = 1,
+		
+}
+
+--//organise scripts for the shelves/others
+
+local items = workspace.map.stocking.items
+for _, v in pairs(items:GetChildren()) do
+	for _, b in pairs(v:GetChildren()) do
+		local prox = game.ServerStorage.itemProx:Clone()
+		prox.Parent = b
+	end
+end
+
+
+players.PlayerAdded:Connect(function(plr)
+	task.wait(1)
+	for _, v in pairs(shelfstuff.items:GetChildren()) do
+		for _, a in pairs(v:GetChildren()) do
+			create:FireClient(plr, a)
+			local cd = Instance.new("ClickDetector")
+			cd.Parent = a
+			cd.MaxActivationDistance = 10
+			local clickScript = script.click:Clone()
+			clickScript.Parent = cd
+			clickScript.Enabled = true
+			task.wait(0.1)
+		end
+	end
+end)
+
+local function stockcheck(item, amt)
+	local stockIndexPos = stockIndex[item]
+	if stockIndexPos >= amt then
+		print("regular amt")
+		return amt
+	else
+		print("thats all of it,",stockIndexPos)
+		return stockIndexPos
+	end
+end
+
+stockCheck.OnInvoke = stockcheck
+
+local function stockreturn(plr, holding, shelfNum)	
+	local shelf = shelfNum.Parent
+	local stockType = shelfNum:FindFirstChildOfClass("Model")
+	print(shelf, shelfNum)
+	local location = invIndex[shelf.Name]--[shelfNum.Name]
+	warn(location)
+	if stockType then
+		if stockType.Name == holding[1] then
+			print("same type, adding items")
+		else --different type, replace and refund
+			return {{holding[1], holding[2], holding[3]}, "hi"}
+		end
+	else
+		print("newtype")
+		table.clear(location)
+		table.insert(location, holding[1])
+		table.insert(location, 0)
+		table.insert(location, holding[3])
+		local stockingZone = game.ReplicatedStorage.stockingZones:FindFirstChild(holding[1]):Clone()
+		stockingZone.Parent = shelfNum
+		stockingZone.center.CFrame = shelfNum.CFrame
+	end
+	stockType = shelfNum:FindFirstChildOfClass("Model")
+	for count = 0, holding[2] do
+		task.wait(0.05)
+		for _, v in pairs(stockType.center:GetChildren()) do
+			if v.Transparency == 1 and holding[2] > 0 and location[2] < location[3] then
+				local tchecker = require(game.ServerScriptService.transparencyChecker)
+				tchecker.makeT(stockType, v)
+				holding[2] -= 1
+				stockIndex[holding[1]] -= 1
+				print(stockIndex[holding[1]])
+				location[2] += 1
+				itemPut:Fire(stockType.Name)
+				break
+			elseif holding[2] < 0 then
+				return
+			elseif location[2] >= location[3]  and holding[2] ~= 0 then
+				return {{holding[1], holding[2], holding[3]}, "hi"}
+			end
+		end
+	end
+	
+	--just something to make sure game doesnt throw an error
+	return {{}}
+end
+
+stockReturns.OnServerInvoke = stockreturn
+
+local function chooseitem(shelf)
+	print(shelf)
+	local available = invIndex[tostring(shelf)]
+	if not available then
+		error("available unavailable")
+		return "empty"
+	end
+	print(available)
+	local foundItem = false
+	local numsUsed = {}
+	local stuff
+	local max = 4
+	if shelf == "freezer_1" or shelf == "freezer_2" then
+		max = 2
+	end
+	while true do
+		if #numsUsed >= max then return "empty" end
+		local searched
+		repeat
+			searched = math.random(1, max)
+			wait()
+		until not table.find(numsUsed, searched)
+		table.insert(numsUsed, searched)
+		print(available)
+		print(searched)
+		print(available[searched])
+		if available[2] then
+			foundItem = true
+			available[2] -= 1
+			if available[2] == 0 then
+				table.clear(available)
+			end
+			stuff = {available[1], searched}
+			break
+		end
+		wait(0.25)
+	end	
+	return stuff
+end
+
+chooseItem.OnInvoke = chooseitem
+
+droppedItem.Event:Connect(function(holding)
+	for _, v in pairs(holding) do
+		stockIndex[v] += 1
+	end
+end)
+
+buyItem.OnServerEvent:Connect(function(plr, item, amt)
+	warn(item, amt)
+	local money = money.buyItems(item, amt)
+	if money == true then
+		warn("adding to",stockIndex[item])
+		stockIndex[item] += amt
+		warn(stockIndex[item])
+	end
+end)
+
+local function findamt(item)
+	local itemAmt = stockIndex[item]
+	return itemAmt
+end
+
+findAmt.OnInvoke = findamt
+
+--//starting stocked items
+local locations = {
+	shelfstuff.items.shelf_1,
+	shelfstuff.items.shelf_2,
+	shelfstuff.items.shelf_3,
+	shelfstuff.items.shelf_4,
+	shelfstuff.items.shelf_5,
+	shelfstuff.items.fridge_1,
+	shelfstuff.items.fridge_2,
+	shelfstuff.items.fridge_3,
+	shelfstuff.items.freezer_1,
+	shelfstuff.items.freezer_2,
+	shelfstuff.items.checkout
+}
+for i, a in pairs(locations) do
+	for ii, b in pairs(a:GetChildren()) do
+		print("placing pre")
+		local shelf = b
+		if i <= 5 then --shelves, not fridge or freezer
+			if ii == 1 or ii == 2 then --bottom 2 rows (because of backplate thingathing)
+				stockreturn("", {"bread", 2, 8}, shelf)
+			else --top 2 rows
+				stockreturn("", {"chops", 4, 20}, shelf)
+			end
+		elseif i <= 8 then
+			warn("fridge")
+			if ii == 1 or ii == 2 then
+				stockreturn("", {"jam", 6, 28}, shelf)
+			else
+				stockreturn("", {"water", 3, 12}, shelf)
+			end
+		elseif i == 9 then
+			stockreturn("", {"icecream", 4, 24}, shelf)
+		elseif i == 10 then
+			stockreturn("", {"fries", 2, 16}, shelf)
+		elseif i == 11 then
+			if ii == 1 then
+				stockreturn("", {"yumgum", 5, 30}, shelf)
+			elseif ii == 2 then
+				stockreturn("", {"gumyum", 3, 18}, shelf)
+			elseif ii == 3 then
+				stockreturn("", {"bubble", 2, 8}, shelf)
+			elseif ii == 4 then
+				stockreturn("", {"petah", 1, 30}, shelf)
+			end
+		end
+	end
+end
